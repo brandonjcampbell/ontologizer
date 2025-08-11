@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ontology Builder — Actors with Axioms-as-Relations</title>
+<style>
+  :root{
+    --bg:#0f1222;--panel:#161a2e;--panel-2:#1b2040;--accent:#8ad9ff;--accent-2:#b28bff;--text:#e9ecff;
+    --muted:#aeb6d9;--danger:#ff6b6b;--ok:#24d67b;--edge:#9db2ff;--dash:#8ad9ff99;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:linear-gradient(180deg,#0f1222 0%, #0b1020 100%); color:var(--text);
+    font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial,"Noto Sans","Apple Color Emoji","Segoe UI Emoji";
+    display:grid; grid-template-columns: 320px 1fr; grid-template-rows: 48px 1fr; grid-template-areas:
+      "top top" "side main";
+  }
+  header{grid-area:top; display:flex; align-items:center; gap:12px; padding:8px 12px; border-bottom:1px solid #2a2f55; background:#0e1330bb; backdrop-filter:blur(8px); position:sticky; top:0; z-index:5}
+  header h1{font-size:16px; margin:0; font-weight:700; letter-spacing:.2px}
+  header .spacer{flex:1}
+  header .btn{padding:8px 10px; border-radius:8px; background:var(--panel); border:1px solid #2b315d; color:var(--text); cursor:pointer}
+  header .btn:hover{border-color:#4953a5}
+  #sidebar{grid-area:side; border-right:1px solid #2a2f55; background:linear-gradient(180deg,var(--panel) 0,var(--panel-2) 100%);
+    padding:14px; overflow:auto}
+  #main{grid-area:main; position:relative; overflow:hidden}
+  .section{margin-bottom:16px; padding:12px; background:#121736; border:1px solid #2b315d; border-radius:12px}
+  .section h2{margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.12em; color:#c9d3ff}
+  label{display:block; font-size:12px; color:var(--muted); margin:10px 0 6px}
+  input[type=text], textarea, select{
+    width:100%; background:#0f1430; color:var(--text); border:1px solid #2b315d; border-radius:8px; padding:8px 10px; outline:none;
+  }
+  textarea{resize:vertical; min-height:64px}
+  .row{display:flex; gap:8px}
+  .row > *{flex:1}
+  button, .button{
+    appearance:none; border:1px solid #3b4386; background:#1a2050; color:var(--text); padding:8px 10px; border-radius:10px; cursor:pointer;
+  }
+  button:hover{border-color:#5f6af0}
+  .ghost{opacity:.8}
+  .danger{border-color:#7c2e3a; background:#2b1620; color:#ffb3c1}
+  .pill{display:inline-flex; align-items:center; gap:6px; padding:6px 8px; background:#121736; border:1px solid #2b315d; border-radius:999px; font-size:12px}
+  .small{font-size:12px}
+  .muted{color:var(--muted)}
+  .hint{font-size:12px; color:#a5b1ff; margin-top:8px}
+  /* Graph */
+  svg{width:100%; height:100%; background:
+      radial-gradient(600px 600px at 70% 30%, #1a2040 0, transparent 60%),
+      radial-gradient(900px 700px at 20% 70%, #141a35 0, transparent 65%);
+    cursor:grab}
+  svg:active{cursor:grabbing}
+  .node{filter: drop-shadow(0 2px 8px rgba(0,0,0,.3))}
+  .node .hit{fill:transparent; pointer-events:all}
+  .node text{pointer-events:none; font-size:12px}
+  .actor .shape{fill:#0b1e4a; stroke:#6ab6ff}
+  .selected .shape{stroke-width:2.5}
+  .edge{stroke:var(--edge); stroke-width:1.4}
+  .edge.inferred{stroke-dasharray:6 5; stroke:var(--dash)}
+  .edge-label{font-size:11px; fill:#cfd6ff; paint-order:stroke; stroke:#0f1222; stroke-width:3px; pointer-events:none}
+  .edge-hit{stroke:transparent; stroke-width:14px; fill:none; pointer-events:stroke}
+  .arrow{fill:var(--edge)}
+  .mini-toolbar{
+    position:absolute; right:12px; bottom:12px; display:flex; gap:8px; z-index:4;
+    background:#101430cc; border:1px solid #2b315d; padding:8px; border-radius:12px; backdrop-filter: blur(6px);
+  }
+  .kbd{padding:2px 6px; border-radius:6px; border:1px solid #2b315d; background:#10163a; color:#dce3ff; font-size:12px}
+  #toast{position:absolute; left:50%; bottom:20px; transform:translateX(-50%); background:#0e1538e6; border:1px solid #38428f; color:#e6ecff; padding:8px 12px; border-radius:10px; opacity:0; transition:opacity .25s}
+  #toast.show{opacity:1}
+  /* Lists */
+  .list{display:flex; flex-direction:column; gap:6px; margin-top:8px}
+  .list .item{display:flex; justify-content:space-between; gap:6px; align-items:center; background:#0f1430; border:1px solid #2b315d; border-radius:10px; padding:6px 8px}
+  .chip{font-size:11px; padding:3px 8px; border-radius:999px; border:1px solid #3b4386; background:#1b2252}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Ontology Builder <span class="muted small">· Actors with Axioms-as-Relations</span></h1>
+    <div class="spacer"></div>
+    <button class="btn" id="btnFit">Fit</button>
+    <button class="btn" id="btnExport">Export JSON</button>
+    <label class="btn" for="fileImport" style="cursor:pointer">Import JSON</label>
+    <input id="fileImport" type="file" accept="application/json" style="display:none" />
+    <button class="btn" id="btnExportSVG">Export SVG</button>
+    <button class="btn danger" id="btnClear">Clear</button>
+  </header>
+
+  <aside id="sidebar">
+    <div class="section">
+      <h2>Create Actor</h2>
+      <label for="newName">Label</label>
+      <input id="newName" type="text" placeholder="e.g., Cameron / Salt Company" />
+      <label for="newDesc">Description (optional)</label>
+      <textarea id="newDesc" placeholder="Notes about this actor…"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="mkActor">+ Add Actor</button>
+      </div>
+      <div class="hint">Actors are entities (people, orgs, concepts-as-entities). Axioms are the labeled relationships (edges) between actors.</div>
+    </div>
+
+    <div class="section">
+      <h2>Connect with an Axiom (Relation)</h2>
+      <label>From</label>
+      <select id="edgeFrom"></select>
+      <label>Axiom (predicate title)</label>
+      <input id="edgeLabel" type="text" placeholder="e.g., is-a / part-of / implies / interacts-with" />
+      <label>Description (optional)</label>
+      <textarea id="edgeDesc" placeholder="Explain or quote the axiom/relationship…"></textarea>
+      <label>To</label>
+      <select id="edgeTo"></select>
+      <div class="row">
+        <button id="addEdge">Add Axiom</button>
+        <button id="addIsA">is‑a</button>
+        <button id="addImplies">implies</button>
+      </div>
+      <div class="hint">Tip: press <span class="kbd">C</span> to enter Connect mode, then click a source and target on the canvas.</div>
+    </div>
+
+    <div class="section">
+      <h2>Selection</h2>
+      <div id="selNone" class="muted">Nothing selected.</div>
+      <div id="selNodePanel" style="display:none">
+        <div class="pill">Actor <span class="chip" id="selNodeId"></span></div>
+        <label for="selNodeLabel">Label</label>
+        <input id="selNodeLabel" type="text" />
+        <label for="selNodeDesc">Description</label>
+        <textarea id="selNodeDesc"></textarea>
+        <div class="row">
+          <button id="btnNodeDelete" class="danger">Delete</button>
+          <button id="btnNodeDuplicate">Duplicate</button>
+        </div>
+      </div>
+      <div id="selEdgePanel" style="display:none">
+        <div class="pill">Axiom (edge) <span class="chip" id="selEdgeId"></span></div>
+        <label for="selEdgeLabel">Title</label>
+        <input id="selEdgeLabel" type="text" />
+        <label for="selEdgeDesc">Description</label>
+        <textarea id="selEdgeDesc"></textarea>
+        <div class="row">
+          <label><input type="checkbox" id="propTransitive"> Transitive</label>
+          <label><input type="checkbox" id="propSymmetric"> Symmetric</label>
+          <label><input type="checkbox" id="propAntisymmetric"> Antisymmetric</label>
+        </div>
+        <div class="row">
+          <button id="btnEdgeDelete" class="danger">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Quick Axioms</h2>
+      <div class="list" id="quickPreds"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnInfer">Infer (is‑a)</button>
+        <span class="muted small" id="inferNote">adds dashed transitive edges</span>
+      </div>
+    </div>
+
+    <div class="section" style="padding:10px">
+      <div class="muted small">Shortcuts: <span class="kbd">C</span> connect · <span class="kbd">Esc</span> cancel · <span class="kbd">Del</span> delete · <span class="kbd">F</span> fit · <span class="kbd">Hold Space</span> pan</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <svg id="canvas" tabindex="0">
+      <defs>
+        <marker id="arrow" class="arrow" markerUnits="strokeWidth" markerWidth="10" markerHeight="8" viewBox="0 0 10 8" refX="10" refY="4" orient="auto">
+          <path d="M 0 0 L 10 4 L 0 8 z"></path>
+        </marker>
+      </defs>
+      <g id="viewport" transform="translate(0,0) scale(1)">
+        <g id="edges"></g>
+        <g id="nodes"></g>
+        <g id="labels"></g>
+      </g>
+    </svg>
+
+    <div class="mini-toolbar">
+      <span class="pill">Mode: <strong id="modeLabel" style="margin-left:6px">Select</strong></span>
+      <button id="modeSelect">Select</button>
+      <button id="modeConnect">Connect</button>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+<script>
+(function(){
+  // ====== Model ======
+  const state = {
+    nodes: [],     // {id, label, desc, x, y}
+    edges: [],     // {id, from, to, label, desc, properties:{transitive?, symmetric?, antisymmetric?}, inferred?:true}
+    selection: null,    // {kind:'node'|'edge', id}
+    mode: 'select',     // 'select'|'connect'
+    connectFrom: null,
+    nextId: 1,
+    pan: {x:0, y:0, k:1}
+  };
+
+  const qs = s=>document.querySelector(s);
+  const el = {
+    canvas: qs('#canvas'), vp: qs('#viewport'), gEdges: qs('#edges'), gNodes: qs('#nodes'), gLabels: qs('#labels'),
+    edgeFrom: qs('#edgeFrom'), edgeTo: qs('#edgeTo'), edgeLabel: qs('#edgeLabel'), edgeDesc: qs('#edgeDesc'),
+    mkActor: qs('#mkActor'), newName: qs('#newName'), newDesc: qs('#newDesc'),
+    addEdge: qs('#addEdge'), addIsA: qs('#addIsA'), addImplies: qs('#addImplies'),
+    btnNodeDelete: qs('#btnNodeDelete'), btnNodeDuplicate: qs('#btnNodeDuplicate'),
+    selNone: qs('#selNone'), selNodePanel: qs('#selNodePanel'), selEdgePanel: qs('#selEdgePanel'),
+    selNodeId: qs('#selNodeId'), selNodeLabel: qs('#selNodeLabel'), selNodeDesc: qs('#selNodeDesc'),
+    selEdgeId: qs('#selEdgeId'), selEdgeLabel: qs('#selEdgeLabel'), selEdgeDesc: qs('#selEdgeDesc'),
+    propTransitive: qs('#propTransitive'), propSymmetric: qs('#propSymmetric'), propAntisymmetric: qs('#propAntisymmetric'),
+    btnEdgeDelete: qs('#btnEdgeDelete'),
+    btnClear: qs('#btnClear'), btnExport: qs('#btnExport'), fileImport: qs('#fileImport'), btnExportSVG: qs('#btnExportSVG'),
+    modeLabel: qs('#modeLabel'), modeSelect: qs('#modeSelect'), modeConnect: qs('#modeConnect'),
+    toast: qs('#toast'), btnFit: qs('#btnFit'), quickPreds: qs('#quickPreds'), btnInfer: qs('#btnInfer'), inferNote: qs('#inferNote')
+  };
+
+  const QUICK_AXIOMS = [
+    {label:'is-a', note:'taxonomy / subclass', props:{transitive:true, antisymmetric:true}},
+    {label:'part-of', note:'mereology', props:{antisymmetric:true}},
+    {label:'interacts-with', note:'relation', props:{symmetric:true}},
+    {label:'has-property', note:'attribute'},
+    {label:'causes', note:'causality'},
+    {label:'implies', note:'logic', props:{transitive:true}},
+    {label:'contradicts', note:'conflict', props:{symmetric:true}},
+  ];
+
+  function init(){
+    restore();
+    if(state.nodes.length===0){
+      const a = addNode('Actor A','An example actor', -120, -40);
+      const b = addNode('Actor B','Another actor', 120, 60);
+      addEdge(a.id, b.id, 'interacts-with', 'Demo relation', {symmetric:true});
+      const x = addNode('Energy', 'A concept entity', 40, -120);
+      addEdge(x.id, a.id, 'implies', 'Energy concept constrains Actor A', {transitive:true});
+    }
+    render();
+    wireUI();
+    info('Axioms are edges now. Create actors, then connect them with labeled axioms.');
+  }
+
+  // ====== Persistence ======
+  function persist(){ try{ localStorage.setItem('ontology.builder.v2', JSON.stringify(state)); }catch{} }
+  function restore(){ try{ const raw = localStorage.getItem('ontology.builder.v2'); if(!raw) return; Object.assign(state, JSON.parse(raw)); }catch{} }
+
+  // ====== Model ops ======
+  function uid(){ return state.nextId++; }
+
+  function addNode(label,desc,x=0,y=0){
+    const node = {id: uid(), label: label||'Actor', desc: desc||'', x, y};
+    state.nodes.push(node); persist(); refreshSelectors(); return node;
+  }
+
+  function addEdge(from,to,label,desc,props,inferred=false){
+    if(from===to) return null;
+    const e = {id: uid(), from, to, label: (label||'relates-to').trim(), desc: (desc||'').trim(), properties: Object.assign({}, props||{} )};
+    if(inferred) e.inferred = true;
+    // dedupe: same from,to,label,desc considered same (ignoring properties)
+    const exists = state.edges.find(x=>x.from===e.from && x.to===e.to && x.label===e.label && x.desc===e.desc && !!x.inferred===!!e.inferred);
+    if(exists) return exists;
+    state.edges.push(e); persist(); return e;
+  }
+
+  function removeSelection(){
+    if(!state.selection) return;
+    if(state.selection.kind==='node'){
+      const id = state.selection.id;
+      state.edges = state.edges.filter(e=>e.from!==id && e.to!==id);
+      state.nodes = state.nodes.filter(n=>n.id!==id);
+    }else{
+      const id = state.selection.id;
+      state.edges = state.edges.filter(e=>e.id!==id);
+    }
+    state.selection=null; persist(); render(); refreshSelectors();
+  }
+
+  function duplicateNode(){
+    if(!state.selection || state.selection.kind!=='node') return;
+    const n = getNode(state.selection.id);
+    const copy = addNode(n.label+' (copy)', n.desc, n.x+30, n.y+30);
+    render(); select({kind:'node', id:copy.id});
+  }
+
+  const getNode = id => state.nodes.find(n=>n.id===id);
+  const getEdge = id => state.edges.find(e=>e.id===id);
+
+  function select(sel){ state.selection = sel; renderSelectionPanel(); highlightSelection(); }
+
+  function clearInferred(){ state.edges = state.edges.filter(e=>!e.inferred); }
+
+  // Very simple transitive closure for edges marked transitive (default: label==='is-a' or properties.transitive)
+  function inferTransitive(){
+    clearInferred();
+    const base = state.edges.filter(e=>!e.inferred && (e.properties?.transitive || e.label==='is-a'));
+    const adj = new Map();
+    for(const e of base){ if(!adj.has(e.from)) adj.set(e.from,new Set()); adj.get(e.from).add(e.to); }
+    for(const start of state.nodes.map(n=>n.id)){
+      const seen = new Set();
+      (function dfs(u){ const nbrs = adj.get(u); if(!nbrs) return; for(const v of nbrs){ if(seen.has(v)) continue; seen.add(v); dfs(v);} })(start);
+      for(const end of seen){ if(start!==end){
+        // only infer for the canonical transitive label 'is-a' for clarity in view
+        if(!state.edges.find(e=>e.from===start && e.to===end && e.label==='is-a')) addEdge(start,end,'is-a','(inferred)',{},true);
+      }}
+    }
+    persist(); render(); info('Inferred transitive edges (dashed).');
+  }
+
+  // ====== UI Wiring ======
+  function wireUI(){
+    el.mkActor.addEventListener('click', ()=>{
+      const n = addNode(el.newName.value.trim(), el.newDesc.value.trim(), rand(-160,160), rand(-100,140));
+      el.newName.value=''; el.newDesc.value=''; render(); select({kind:'node', id:n.id});
+    });
+
+    el.addEdge.addEventListener('click', ()=>{
+      const from = +el.edgeFrom.value, to = +el.edgeTo.value, lab = el.edgeLabel.value.trim()||'relates-to', d = el.edgeDesc.value.trim();
+      if(from && to && from!==to){ addEdge(from,to,lab,d); render(); }
+    });
+    el.addIsA.addEventListener('click', ()=>{ const from=+el.edgeFrom.value, to=+el.edgeTo.value; if(from&&to&&from!==to){ addEdge(from,to,'is-a','', {transitive:true, antisymmetric:true}); render(); }});
+    el.addImplies.addEventListener('click', ()=>{ const from=+el.edgeFrom.value, to=+el.edgeTo.value; if(from&&to&&from!==to){ addEdge(from,to,'implies','', {transitive:true}); render(); }});
+
+    el.selNodeLabel.addEventListener('input', ()=>{ if(!state.selection||state.selection.kind!=='node') return; const n=getNode(state.selection.id); n.label=el.selNodeLabel.value; persist(); render(); refreshSelectors(); });
+    el.selNodeDesc.addEventListener('input', ()=>{ if(!state.selection||state.selection.kind!=='node') return; const n=getNode(state.selection.id); n.desc=el.selNodeDesc.value; persist(); });
+    el.btnNodeDelete.addEventListener('click', removeSelection);
+    el.btnNodeDuplicate.addEventListener('click', duplicateNode);
+
+    el.selEdgeLabel.addEventListener('input', ()=>{ if(!state.selection||state.selection.kind!=='edge') return; const e=getEdge(state.selection.id); e.label=el.selEdgeLabel.value; persist(); render(); });
+    el.selEdgeDesc.addEventListener('input', ()=>{ if(!state.selection||state.selection.kind!=='edge') return; const e=getEdge(state.selection.id); e.desc=el.selEdgeDesc.value; persist(); });
+    el.propTransitive.addEventListener('change', ()=>{ const e=getEdge(state.selection.id); if(!e) return; e.properties=e.properties||{}; e.properties.transitive=!!el.propTransitive.checked; persist(); });
+    el.propSymmetric.addEventListener('change', ()=>{ const e=getEdge(state.selection.id); if(!e) return; e.properties=e.properties||{}; e.properties.symmetric=!!el.propSymmetric.checked; persist(); });
+    el.propAntisymmetric.addEventListener('change', ()=>{ const e=getEdge(state.selection.id); if(!e) return; e.properties=e.properties||{}; e.properties.antisymmetric=!!el.propAntisymmetric.checked; persist(); });
+    el.btnEdgeDelete.addEventListener('click', removeSelection);
+
+    el.btnClear.addEventListener('click', ()=>{ if(!confirm('Clear the canvas? This removes all actors and axioms.')) return; Object.assign(state,{nodes:[],edges:[],selection:null,mode:'select',connectFrom:null}); persist(); render(); refreshSelectors(); });
+    el.btnExport.addEventListener('click', exportJSON);
+    el.fileImport.addEventListener('change', importJSON);
+    el.btnExportSVG.addEventListener('click', exportSVG);
+    el.btnFit.addEventListener('click', fitView);
+
+    el.modeSelect.addEventListener('click', ()=>setMode('select'));
+    el.modeConnect.addEventListener('click', ()=>setMode('connect'));
+    el.btnInfer.addEventListener('click', inferTransitive);
+
+    // quick axioms
+    el.quickPreds.innerHTML = '';
+    for(const p of QUICK_AXIOMS){
+      const b = document.createElement('button');
+      b.textContent = p.label; b.title = p.note; b.className='button';
+      b.addEventListener('click', ()=>{ const from=+el.edgeFrom.value, to=+el.edgeTo.value; if(from&&to&&from!==to){ addEdge(from,to,p.label,'',p.props); render(); }});
+      el.quickPreds.appendChild(b);
+    }
+
+    // Canvas interactions
+    const svg = el.canvas;
+    let drag = null; // {id, dx, dy}
+    let panning = false; let lastMouse = null; let spaceDown=false;
+
+    function ptFromEvent(evt){ const CTM = el.vp.getScreenCTM(); return { x:(evt.clientX - CTM.e)/CTM.a, y:(evt.clientY - CTM.f)/CTM.d }; }
+
+    svg.addEventListener('mousedown', (evt)=>{
+      if(evt.button===1 || (evt.button===0 && spaceDown)){ panning=true; lastMouse={x:evt.clientX,y:evt.clientY}; return; }
+      // edge hit test first
+      const edgeHit = evt.target.closest('line.edge-hit');
+      if(edgeHit){ const id=+edgeHit.dataset.id; select({kind:'edge', id}); evt.stopPropagation(); return; }
+      const target = evt.target.closest('.node');
+      if(target){
+        const id=+target.dataset.id; const n=getNode(id); const p=ptFromEvent(evt); drag={id, dx:n.x-p.x, dy:n.y-p.y}; select({kind:'node', id}); evt.stopPropagation();
+      }else{ if(state.mode==='select'){ state.selection=null; renderSelectionPanel(); highlightSelection(); } }
+    });
+
+    svg.addEventListener('mousemove', (evt)=>{
+      if(panning && lastMouse){ const dx=evt.clientX-lastMouse.x, dy=evt.clientY-lastMouse.y; state.pan.x+=dx; state.pan.y+=dy; lastMouse={x:evt.clientX,y:evt.clientY}; updateViewport(); return; }
+      if(!drag) return; const p=ptFromEvent(evt); const n=getNode(drag.id); n.x=p.x+drag.dx; n.y=p.y+drag.dy; persist(); positionNode(drag.id); positionEdgesFor(drag.id);
+    });
+    window.addEventListener('mouseup', ()=>{ drag=null; panning=false; });
+
+    svg.addEventListener('click', (evt)=>{
+      const edgeHit = evt.target.closest('line.edge-hit');
+      if(edgeHit){ const id=+edgeHit.dataset.id; select({kind:'edge', id}); return; }
+      const target = evt.target.closest('.node');
+      if(state.mode==='connect'){
+        if(!target){ setMode('select'); return; }
+        const id=+target.dataset.id; if(state.connectFrom==null){ state.connectFrom=id; info('Connect: choose a target node.'); }
+        else{ const from=state.connectFrom, to=id; if(from!==to){ const label = prompt('Axiom title (predicate)?','relates-to'); if(label){ addEdge(from,to,label.trim()); render(); } } state.connectFrom=null; setMode('select'); }
+      }else if(target){ const id=+target.dataset.id; select({kind:'node', id}); }
+    });
+
+    // Zoom
+    svg.addEventListener('wheel', (evt)=>{ if(!evt.ctrlKey){ return; } evt.preventDefault(); const {clientX,clientY,deltaY}=evt; const scale=Math.exp(-deltaY/500); const pt1=svgPoint(clientX,clientY); state.pan.k*=scale; const pt2=svgPoint(clientX,clientY); state.pan.x+=(pt1.x-pt2.x)*state.pan.k; state.pan.y+=(pt1.y-pt2.y)*state.pan.k; updateViewport(); }, {passive:false});
+    function svgPoint(cx,cy){ const pt=el.canvas.createSVGPoint(); pt.x=cx; pt.y=cy; const inv=el.vp.getScreenCTM().inverse(); const loc=pt.matrixTransform(inv); return {x:loc.x,y:loc.y}; }
+
+    // Keyboard
+    window.addEventListener('keydown', (e)=>{ if(e.code==='Delete'){ removeSelection(); } if(e.code==='Escape'){ state.connectFrom=null; setMode('select'); } if(e.key==='c'||e.key==='C'){ setMode('connect'); } if(e.key==='f'||e.key==='F'){ fitView(); } if(e.code==='Space'){ spaceDown=true; } });
+    window.addEventListener('keyup', (e)=>{ if(e.code==='Space') spaceDown=false; });
+
+    refreshSelectors();
+  }
+
+  function refreshSelectors(){ const opts = state.nodes.map(n=>`<option value="${n.id}">${esc(n.label)}</option>`).join(''); el.edgeFrom.innerHTML = `<option value="">—</option>${opts}`; el.edgeTo.innerHTML = `<option value="">—</option>${opts}`; }
+
+  // ====== Rendering ======
+  function render(){
+    // edges
+    el.gEdges.innerHTML=''; el.gLabels.innerHTML='';
+    for(const e of state.edges){
+      const a=getNode(e.from), b=getNode(e.to); if(!a||!b) continue; const {x1,y1,x2,y2}=endpoints(a,b);
+      const line = svgEl('line', {x1,y1,x2,y2,class:`edge ${e.inferred?'inferred':''}`, 'marker-end':'url(#arrow)'});
+      const hit = svgEl('line', {x1,y1,x2,y2,class:'edge-hit'}); hit.dataset.id=e.id;
+      const midx=(x1+x2)/2, midy=(y1+y2)/2; const label=svgEl('text',{x:midx,y:midy-6,class:'edge-label'}); label.textContent=e.label||'relation';
+      el.gEdges.appendChild(line); el.gEdges.appendChild(hit); el.gLabels.appendChild(label);
+    }
+
+    // nodes
+    el.gNodes.innerHTML='';
+    for(const n of state.nodes){
+      const g = svgEl('g', {class:'node actor'}); g.dataset.id=n.id;
+      const r=30; g.appendChild(svgEl('circle',{cx:n.x, cy:n.y, r, class:'shape'})); g.appendChild(svgEl('circle',{cx:n.x, cy:n.y, r:r+18, class:'hit'}));
+      const label = svgEl('text',{x:n.x, y:n.y+48, 'text-anchor':'middle'}); label.textContent=n.label||'Actor'; g.appendChild(label);
+      el.gNodes.appendChild(g);
+    }
+    highlightSelection(); updateViewport();
+  }
+
+  function positionNode(id){ const n=getNode(id); if(!n) return; const g=el.gNodes.querySelector(`.node[data-id="${id}"]`); if(!g) return; const c=g.querySelector('circle.shape'); const h=g.querySelector('circle.hit'); c.setAttribute('cx',n.x); c.setAttribute('cy',n.y); h.setAttribute('cx',n.x); h.setAttribute('cy',n.y); const t=g.querySelector('text'); t.setAttribute('x',n.x); t.setAttribute('y',n.y+48); }
+
+  function positionEdgesFor(){ render(); }
+
+  function endpoints(a,b){ const dx=b.x-a.x, dy=b.y-a.y; const len=Math.hypot(dx,dy)||1; const pad=30; const x1=a.x+(dx/len)*pad, y1=a.y+(dy/len)*pad, x2=b.x-(dx/len)*pad, y2=b.y-(dy/len)*pad; return {x1,y1,x2,y2}; }
+
+  function setMode(m){ state.mode=m; el.modeLabel.textContent = m==='select'?'Select':'Connect'; info(m==='connect'?'Connect: click a source, then a target.':'Select and drag nodes; click edges to edit.'); }
+
+  function updateViewport(){ const {x,y,k}=state.pan; el.vp.setAttribute('transform', `translate(${x},${y}) scale(${k})`); }
+
+  function fitView(){ if(state.nodes.length===0){ state.pan={x:0,y:0,k:1}; updateViewport(); return; } const xs=state.nodes.map(n=>n.x), ys=state.nodes.map(n=>n.y); const minX=Math.min(...xs)-120, maxX=Math.max(...xs)+120, minY=Math.min(...ys)-120, maxY=Math.max(...ys)+120; const w=el.canvas.clientWidth, h=el.canvas.clientHeight; const kx=w/(maxX-minX), ky=h/(maxY-minY); const k=Math.max(0.2, Math.min(kx, ky)); const tx=-minX*k + (w-(maxX-minX)*k)/2; const ty=-minY*k + (h-(maxY-minY)*k)/2; state.pan={x:tx,y:ty,k}; updateViewport(); }
+
+  function highlightSelection(){ el.gNodes.querySelectorAll('.node').forEach(n=>n.classList.remove('selected')); if(!state.selection) return; if(state.selection.kind==='node'){ const g=el.gNodes.querySelector(`.node[data-id="${state.selection.id}"]`); if(g) g.classList.add('selected'); } }
+
+  function renderSelectionPanel(){
+    el.selNone.style.display='none'; el.selNodePanel.style.display='none'; el.selEdgePanel.style.display='none';
+    if(!state.selection){ el.selNone.style.display='block'; return; }
+    if(state.selection.kind==='node'){
+      const n=getNode(state.selection.id); el.selNodePanel.style.display='block'; el.selNodeId.textContent='#'+n.id; el.selNodeLabel.value=n.label||''; el.selNodeDesc.value=n.desc||''; return;
+    }
+    if(state.selection.kind==='edge'){
+      const e=getEdge(state.selection.id); el.selEdgePanel.style.display='block'; el.selEdgeId.textContent='#'+e.id; el.selEdgeLabel.value=e.label||''; el.selEdgeDesc.value=e.desc||''; el.propTransitive.checked=!!(e.properties&&e.properties.transitive); el.propSymmetric.checked=!!(e.properties&&e.properties.symmetric); el.propAntisymmetric.checked=!!(e.properties&&e.properties.antisymmetric); return;
+    }
+  }
+
+  function exportJSON(){ const data = JSON.stringify({ nodes: state.nodes, edges: state.edges, nextId: state.nextId }, null, 2); downloadBlob(data, 'ontology.json', 'application/json'); }
+  function importJSON(evt){ const f=evt.target.files[0]; if(!f) return; const reader=new FileReader(); reader.onload=()=>{ try{ const obj=JSON.parse(reader.result); state.nodes=obj.nodes||[]; state.edges=obj.edges||[]; state.nextId=obj.nextId|| (Math.max(0, ...state.nodes.map(n=>n.id), ...state.edges.map(e=>e.id))+1); state.selection=null; state.mode='select'; state.connectFrom=null; persist(); render(); refreshSelectors(); fitView(); info('Imported.'); }catch(err){ alert('Invalid JSON.'); } }; reader.readAsText(f); evt.target.value=''; }
+  function exportSVG(){ const svg=el.canvas.cloneNode(true); svg.removeAttribute('tabindex'); const serializer=new XMLSerializer(); const str=serializer.serializeToString(svg); downloadBlob(str, 'ontology.svg', 'image/svg+xml'); }
+  function downloadBlob(content, filename, type){ const blob=new Blob([content],{type}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click(); URL.revokeObjectURL(a.href); }
+
+  function esc(s){ return (s??'').toString().replace(/[&<>"]/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+  let toastTimer=null; function info(msg){ el.toast.textContent=msg; el.toast.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.toast.classList.remove('show'), 1800); }
+
+  // ====== Boot ======
+  init();
+  window.addEventListener('resize', ()=>{});
+  window._state = state;
+})();
+
+// ====== SVG helper ======
+function svgEl(name, attrs){ const el = document.createElementNS('http://www.w3.org/2000/svg', name); for(const k in attrs){ el.setAttribute(k, attrs[k]); } return el; }
+</script>
+</body>
+</html>
